@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
   <title>I Love You</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -11,7 +11,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
     }
     canvas { display: block; }
@@ -22,44 +23,77 @@
 <script>
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
-canvas.width  = window.innerWidth;
-canvas.height = window.innerHeight;
-const W = canvas.width, H = canvas.height;
-const CX = W / 2, CY = H / 2;
 
-/* ============ LẤY ĐIỂM TRÊN VIỀN TRÁI TIM ============ */
+// Dùng kích thước cố định để vẽ, sau đó scale theo màn hình
+const BASE_W = 800;
+const BASE_H = 600;
+
+// Canvas thật theo màn hình
+const DPR = window.devicePixelRatio || 1;
+const SW = window.innerWidth;
+const SH = window.innerHeight;
+
+canvas.style.width  = SW + 'px';
+canvas.style.height = SH + 'px';
+canvas.width  = SW * DPR;
+canvas.height = SH * DPR;
+ctx.scale(DPR, DPR);
+
+// Scale để fit màn hình
+const scaleX = SW / BASE_W;
+const scaleY = SH / BASE_H;
+const SCALE  = Math.min(scaleX, scaleY);
+
+// Tâm thật trên màn hình
+const CX = SW / 2;
+const CY = SH / 2;
+
+/* ============ LẤY ĐIỂM TRÁI TIM ============ */
 function getHeartPoints(count) {
   const pts = [];
+  const heartScale = Math.min(SW, SH) * 0.021;
   for (let i = 0; i < count; i++) {
     const t = (i / count) * Math.PI * 2;
-    const scale = Math.min(W, H) * 0.021;
     pts.push({
-      x: CX + 16 * Math.pow(Math.sin(t), 3) * scale,
-      y: CY - (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) * scale
+      x: CX + 16 * Math.pow(Math.sin(t), 3) * heartScale,
+      y: CY - (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) * heartScale
     });
   }
   return pts;
 }
 
-/* ============ LẤY ĐIỂM CHỮ TỪ CANVAS ============ */
+/* ============ LẤY ĐIỂM CHỮ ============ */
 function getTextPoints(text, count) {
+  // Vẽ trên canvas tạm với kích thước BASE
   const off = document.createElement('canvas');
-  off.width = W; off.height = H;
+  off.width  = BASE_W;
+  off.height = BASE_H;
   const octx = off.getContext('2d');
-  const fontSize = Math.min(W / 7, 110);
+
+  // Font size tự động theo màn hình
+  const fontSize = Math.min(BASE_W / 5, BASE_H / 3, 120);
   octx.fillStyle = '#fff';
   octx.font = `900 ${fontSize}px Arial Black, Arial`;
   octx.textAlign = 'center';
   octx.textBaseline = 'middle';
-  octx.fillText(text, W / 2, H / 2);
-  const data = octx.getImageData(0, 0, W, H).data;
-  const pts = [];
-  const step = 5;
-  for (let y = 0; y < H; y += step)
-    for (let x = 0; x < W; x += step)
-      if (data[(y * W + x) * 4 + 3] > 128)
-        pts.push({ x: x + (Math.random()-0.5)*step, y: y + (Math.random()-0.5)*step });
-  // shuffle
+  octx.fillText(text, BASE_W / 2, BASE_H / 2);
+
+  const data = octx.getImageData(0, 0, BASE_W, BASE_H).data;
+  const pts  = [];
+  const step = 4;
+
+  for (let y = 0; y < BASE_H; y += step) {
+    for (let x = 0; x < BASE_W; x += step) {
+      if (data[(y * BASE_W + x) * 4 + 3] > 128) {
+        // Chuyển toạ độ từ BASE sang màn hình thật
+        const rx = (x - BASE_W/2) * SCALE + CX + (Math.random()-0.5)*step*SCALE;
+        const ry = (y - BASE_H/2) * SCALE + CY + (Math.random()-0.5)*step*SCALE;
+        pts.push({ x: rx, y: ry });
+      }
+    }
+  }
+
+  // Shuffle
   for (let i = pts.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i+1));
     [pts[i], pts[j]] = [pts[j], pts[i]];
@@ -68,43 +102,32 @@ function getTextPoints(text, count) {
 }
 
 /* ============ KHỞI TẠO ============ */
-const NUM = 600;
+const NUM = 500;
 const heartPts = getHeartPoints(NUM);
 const textPts  = getTextPoints('I LOVE YOU', NUM);
 
-// Màu hồng cho mỗi particle
 function randColor() {
   return `${Math.floor(210+Math.random()*45)},${Math.floor(40+Math.random()*80)},${Math.floor(90+Math.random()*80)}`;
 }
 
 const particles = Array.from({ length: NUM }, (_, i) => ({
-  // Vị trí bay xung quanh (ngẫu nhiên + chuyển động riêng)
-  x:  Math.random() * W,
-  y:  Math.random() * H,
-  vx: (Math.random() - 0.5) * 3,   // vận tốc bay tự do
-  vy: (Math.random() - 0.5) * 3,
-  hx: heartPts[i].x,               // đích tim
+  x:  Math.random() * SW,
+  y:  Math.random() * SH,
+  vx: (Math.random()-0.5) * 2.5,
+  vy: (Math.random()-0.5) * 2.5,
+  hx: heartPts[i].x,
   hy: heartPts[i].y,
-  tx: textPts[i]?.x ?? CX + (Math.random()-0.5)*300, // đích chữ
-  ty: textPts[i]?.y ?? CY + (Math.random()-0.5)*100,
-  size: Math.random() * 5 + 3,
+  tx: textPts[i]?.x ?? CX + (Math.random()-0.5)*200,
+  ty: textPts[i]?.y ?? CY + (Math.random()-0.5)*80,
+  size: (Math.random() * 4 + 2) * SCALE,
   pulse: Math.random() * Math.PI * 2,
   color: randColor(),
-  alpha: 1,
 }));
 
-/* ============ PHASE ============
-  0 → bay tự do (2s = 120 frames)
-  1 → tụ thành tim (1.5s = 90 frames chuyển động)
-  2 → giữ tim (2s = 120 frames)
-  3 → chuyển sang chữ (1.5s)
-  4 → giữ chữ (2s)
-  → lặp lại phase 0
-*/
+/* ============ PHASE ============ */
 let phase = 0;
 let frame = 0;
-
-const DURATION = [120, 90, 120, 90, 120];
+const DURATION = [120, 100, 120, 100, 130];
 
 function easeInOut(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
 
@@ -123,40 +146,37 @@ function drawHeart(x, y, s, color, alpha) {
   ctx.restore();
 }
 
-/* ============ VẼ CHẤM TRÒN ============ */
+/* ============ VẼ CHẤM ============ */
 function drawDot(x, y, r, color, alpha) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.fillStyle = `rgb(${color})`;
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.arc(x, y, Math.max(r, 1), 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
 
-/* ============ ANIMATE ============ */
+/* ============ LOOP ============ */
 function animate() {
   requestAnimationFrame(animate);
 
-  // Trail effect
   ctx.fillStyle = 'rgba(0,0,0,0.2)';
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, SW, SH);
 
   frame++;
   const dur = DURATION[phase];
-  const t = Math.min(frame / dur, 1);
+  const t   = Math.min(frame / dur, 1);
 
-  // Chuyển phase
   if (frame >= dur) {
     phase = (phase + 1) % 5;
     frame = 0;
-    // Reset vận tốc bay khi về phase 0
     if (phase === 0) {
       particles.forEach(p => {
-        p.vx = (Math.random()-0.5) * 3;
-        p.vy = (Math.random()-0.5) * 3;
-        p.x = Math.random() * W;
-        p.y = Math.random() * H;
+        p.x  = Math.random() * SW;
+        p.y  = Math.random() * SH;
+        p.vx = (Math.random()-0.5) * 2.5;
+        p.vy = (Math.random()-0.5) * 2.5;
       });
     }
   }
@@ -166,51 +186,44 @@ function animate() {
     const s = p.size * (1 + 0.18 * Math.sin(p.pulse));
 
     if (phase === 0) {
-      /* === BAY TỰ DO === */
+      // Bay tự do
       p.x += p.vx;
       p.y += p.vy;
-      // Nảy tường
-      if (p.x < 0 || p.x > W) p.vx *= -1;
-      if (p.y < 0 || p.y > H) p.vy *= -1;
+      if (p.x < 0 || p.x > SW) p.vx *= -1;
+      if (p.y < 0 || p.y > SH) p.vy *= -1;
       drawHeart(p.x, p.y, s, p.color, 0.85);
 
     } else if (phase === 1) {
-      /* === CHUYỂN → TIM === */
+      // Bay vào tim
       const e = easeInOut(t);
-      p.x += (p.hx - p.x) * (0.04 + e * 0.06);
-      p.y += (p.hy - p.y) * (0.04 + e * 0.06);
+      p.x += (p.hx - p.x) * (0.05 + e * 0.05);
+      p.y += (p.hy - p.y) * (0.05 + e * 0.05);
       drawHeart(p.x, p.y, s, p.color, 0.9);
 
     } else if (phase === 2) {
-      /* === GIỮ TIM === */
-      p.x += (p.hx - p.x) * 0.1;
-      p.y += (p.hy - p.y) * 0.1;
+      // Giữ tim
+      p.x += (p.hx - p.x) * 0.12;
+      p.y += (p.hy - p.y) * 0.12;
       drawHeart(p.x, p.y, s, p.color, 1);
 
     } else if (phase === 3) {
-      /* === CHUYỂN → CHỮ === */
+      // Chuyển sang chữ
       const e = easeInOut(t);
-      p.x += (p.tx - p.x) * (0.04 + e * 0.06);
-      p.y += (p.ty - p.y) * (0.04 + e * 0.06);
-      // Dần chuyển từ tim → chấm
+      p.x += (p.tx - p.x) * (0.05 + e * 0.05);
+      p.y += (p.ty - p.y) * (0.05 + e * 0.05);
       if (t < 0.5) drawHeart(p.x, p.y, s, p.color, 1);
-      else         drawDot(p.x, p.y, s * 0.6, p.color, 1);
+      else         drawDot(p.x, p.y, s * 0.65, p.color, 1);
 
     } else if (phase === 4) {
-      /* === GIỮ CHỮ === */
-      p.x += (p.tx - p.x) * 0.1;
-      p.y += (p.ty - p.y) * 0.1;
-      drawDot(p.x, p.y, s * 0.6, p.color, 1);
+      // Giữ chữ
+      p.x += (p.tx - p.x) * 0.12;
+      p.y += (p.ty - p.y) * 0.12;
+      drawDot(p.x, p.y, s * 0.65, p.color, 1);
     }
   });
 }
 
 animate();
-
-window.addEventListener('resize', () => {
-  canvas.width  = window.innerWidth;
-  canvas.height = window.innerHeight;
-});
 </script>
 </body>
 </html>
