@@ -2,225 +2,264 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
   <title>I Love You</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      background: #000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-    }
-    canvas { display: block; }
+    body { background: #000; overflow: hidden; width: 100vw; height: 100vh; }
+    canvas { display: block; position: fixed; top: 0; left: 0; }
   </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <script>
 const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
+const ctx    = canvas.getContext('2d');
 
-// Dùng kích thước cố định để vẽ, sau đó scale theo màn hình
-const BASE_W = 800;
-const BASE_H = 600;
-
-// Canvas thật theo màn hình
-const DPR = window.devicePixelRatio || 1;
-const SW = window.innerWidth;
-const SH = window.innerHeight;
-
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+const SW   = window.innerWidth;
+const SH   = window.innerHeight;
 canvas.style.width  = SW + 'px';
 canvas.style.height = SH + 'px';
 canvas.width  = SW * DPR;
 canvas.height = SH * DPR;
 ctx.scale(DPR, DPR);
 
-// Scale để fit màn hình
-const scaleX = SW / BASE_W;
-const scaleY = SH / BASE_H;
-const SCALE  = Math.min(scaleX, scaleY);
-
-// Tâm thật trên màn hình
 const CX = SW / 2;
 const CY = SH / 2;
+const HS = Math.min(SW, SH) * 0.019; // heart scale
 
-/* ============ LẤY ĐIỂM TRÁI TIM ============ */
-function getHeartPoints(count) {
-  const pts = [];
-  const heartScale = Math.min(SW, SH) * 0.021;
-  for (let i = 0; i < count; i++) {
-    const t = (i / count) * Math.PI * 2;
-    pts.push({
-      x: CX + 16 * Math.pow(Math.sin(t), 3) * heartScale,
-      y: CY - (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) * heartScale
-    });
-  }
-  return pts;
+/* ===== MÀU CẦU VỒNG ===== */
+const RAINBOW = [
+  '#ff0000','#ff4500','#ff8c00','#ffd700',
+  '#00ff00','#00bfff','#8a2be2','#ff1493'
+];
+function rainbowColor(i, total, offset) {
+  const idx = Math.floor(((i / total) + offset) % 1 * RAINBOW.length);
+  return RAINBOW[idx];
 }
 
-/* ============ LẤY ĐIỂM CHỮ ============ */
-function getTextPoints(text, count) {
-  // Vẽ trên canvas tạm với kích thước BASE
-  const off = document.createElement('canvas');
-  off.width  = BASE_W;
-  off.height = BASE_H;
-  const octx = off.getContext('2d');
+/* ===== HEART MATH ===== */
+function hx(t) { return 16 * Math.pow(Math.sin(t), 3); }
+function hy(t) { return -(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)); }
 
-  // Font size tự động theo màn hình
-  const fontSize = Math.min(BASE_W / 5, BASE_H / 3, 120);
+function getHeartPoints(count) {
+  return Array.from({ length: count }, (_, i) => {
+    const t = (i / count) * Math.PI * 2;
+    return { x: CX + hx(t)*HS, y: CY + hy(t)*HS };
+  });
+}
+
+/* ===== TEXT POINTS ===== */
+function getTextPoints(text, count) {
+  const off = document.createElement('canvas');
+  off.width = SW; off.height = SH;
+  const octx = off.getContext('2d');
+  const fs = Math.min(SW / 5.5, SH / 8, 80);
   octx.fillStyle = '#fff';
-  octx.font = `900 ${fontSize}px Arial Black, Arial`;
+  octx.font = `900 ${fs}px Arial Black, Arial`;
   octx.textAlign = 'center';
   octx.textBaseline = 'middle';
-  octx.fillText(text, BASE_W / 2, BASE_H / 2);
-
-  const data = octx.getImageData(0, 0, BASE_W, BASE_H).data;
-  const pts  = [];
-  const step = 4;
-
-  for (let y = 0; y < BASE_H; y += step) {
-    for (let x = 0; x < BASE_W; x += step) {
-      if (data[(y * BASE_W + x) * 4 + 3] > 128) {
-        // Chuyển toạ độ từ BASE sang màn hình thật
-        const rx = (x - BASE_W/2) * SCALE + CX + (Math.random()-0.5)*step*SCALE;
-        const ry = (y - BASE_H/2) * SCALE + CY + (Math.random()-0.5)*step*SCALE;
-        pts.push({ x: rx, y: ry });
-      }
-    }
-  }
-
-  // Shuffle
-  for (let i = pts.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i+1));
-    [pts[i], pts[j]] = [pts[j], pts[i]];
+  octx.fillText(text, SW/2, SH/2);
+  const data = octx.getImageData(0,0,SW,SH).data;
+  const pts = [];
+  const step = Math.max(3, Math.floor(SW/120));
+  for (let y = 0; y < SH; y += step)
+    for (let x = 0; x < SW; x += step)
+      if (data[(y*SW+x)*4+3] > 128)
+        pts.push({ x: x+(Math.random()-.5)*step, y: y+(Math.random()-.5)*step });
+  for (let i = pts.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [pts[i],pts[j]] = [pts[j],pts[i]];
   }
   return pts.slice(0, count);
 }
 
-/* ============ KHỞI TẠO ============ */
+/* ===== PARTICLES ===== */
 const NUM = 500;
 const heartPts = getHeartPoints(NUM);
 const textPts  = getTextPoints('I LOVE YOU', NUM);
-
-function randColor() {
-  return `${Math.floor(210+Math.random()*45)},${Math.floor(40+Math.random()*80)},${Math.floor(90+Math.random()*80)}`;
-}
+const pSize    = Math.max(2.5, Math.min(SW,SH)*0.007);
 
 const particles = Array.from({ length: NUM }, (_, i) => ({
-  x:  Math.random() * SW,
-  y:  Math.random() * SH,
-  vx: (Math.random()-0.5) * 2.5,
-  vy: (Math.random()-0.5) * 2.5,
-  hx: heartPts[i].x,
-  hy: heartPts[i].y,
-  tx: textPts[i]?.x ?? CX + (Math.random()-0.5)*200,
-  ty: textPts[i]?.y ?? CY + (Math.random()-0.5)*80,
-  size: (Math.random() * 4 + 2) * SCALE,
-  pulse: Math.random() * Math.PI * 2,
-  color: randColor(),
+  x:  Math.random()*SW, y: Math.random()*SH,
+  vx: (Math.random()-.5)*2, vy: (Math.random()-.5)*2,
+  hx: heartPts[i].x, hy: heartPts[i].y,
+  tx: textPts[i]?.x ?? CX+(Math.random()-.5)*SW*.4,
+  ty: textPts[i]?.y ?? CY,
+  size: pSize*(Math.random()*.8+.6),
+  pulse: Math.random()*Math.PI*2,
+  idx: i,
 }));
 
-/* ============ PHASE ============ */
+/* ===== PHASE =====
+  0: bay tự do (2s)
+  1: tụ thành tim (1.5s)
+  2: tim phát sáng cầu vồng + chữ giữa (2.5s)
+  3: tan ra → chữ I LOVE YOU (1.5s)
+  4: giữ chữ (2s)
+*/
 let phase = 0;
 let frame = 0;
-const DURATION = [120, 100, 120, 100, 130];
+let rainbowOffset = 0;
+const DURATION = [120, 90, 150, 90, 120];
 
-function easeInOut(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
+function ease(t) { return t<.5 ? 2*t*t : -1+(4-2*t)*t; }
 
-/* ============ VẼ TIM NHỎ ============ */
+/* ===== VẼ TIM NHỎ ===== */
 function drawHeart(x, y, s, color, alpha) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  ctx.fillStyle = `rgb(${color})`;
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = s * 3;
   ctx.translate(x, y);
   ctx.beginPath();
-  const w = s, h = s * 0.9;
-  ctx.moveTo(0, h * 0.35);
-  ctx.bezierCurveTo(-w*0.5, -h*0.1, -w, h*0.1, 0, h);
-  ctx.bezierCurveTo( w*0.5, -h*0.1,  w, h*0.1, 0, h*0.35);
+  const w=s, h=s*.9;
+  ctx.moveTo(0, h*.35);
+  ctx.bezierCurveTo(-w*.5,-h*.1,-w,h*.1,0,h);
+  ctx.bezierCurveTo(w*.5,-h*.1,w,h*.1,0,h*.35);
   ctx.fill();
   ctx.restore();
 }
 
-/* ============ VẼ CHẤM ============ */
-function drawDot(x, y, r, color, alpha) {
+function drawDot(x, y, r, color, alpha, glow) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  ctx.fillStyle = `rgb(${color})`;
+  ctx.fillStyle = color;
+  if (glow) { ctx.shadowColor = color; ctx.shadowBlur = r*4; }
   ctx.beginPath();
-  ctx.arc(x, y, Math.max(r, 1), 0, Math.PI * 2);
+  ctx.arc(x, y, Math.max(r,1), 0, Math.PI*2);
   ctx.fill();
   ctx.restore();
 }
 
-/* ============ LOOP ============ */
+/* ===== VẼ CHỮ I LOVE YOU Ở GIỮA ===== */
+function drawCenterText(alpha, scale) {
+  const fs = Math.min(SW/6, SH/9, 70) * scale;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Glow nhiều lớp
+  for (let g = 4; g >= 0; g--) {
+    const t = g / 4;
+    ctx.shadowColor = `hsl(${(rainbowOffset*360 + g*30) % 360}, 100%, 60%)`;
+    ctx.shadowBlur  = 30 - g * 5;
+    ctx.fillStyle   = g === 0
+      ? `hsl(${(rainbowOffset*360) % 360}, 100%, 80%)`
+      : `hsla(${(rainbowOffset*360+g*40)%360}, 100%, 60%, ${1-t*.5})`;
+    ctx.font = `900 ${fs}px Arial Black, Arial`;
+    ctx.fillText('I LOVE YOU', CX, CY);
+  }
+  ctx.restore();
+}
+
+/* ===== VẼ GLOW VIỀN TIM ===== */
+function drawHeartGlow(progress) {
+  const glowLayers = [40, 25, 15, 8];
+  const steps = 200;
+  glowLayers.forEach((blur, li) => {
+    ctx.save();
+    ctx.shadowBlur = blur * progress;
+    ctx.lineWidth  = (3 - li * 0.5) * progress;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2;
+      const x = CX + hx(t) * HS;
+      const y = CY + hy(t) * HS;
+      const col = `hsl(${((i/steps + rainbowOffset)*360 + li*30) % 360}, 100%, ${60+li*5}%)`;
+      if (i === 0) { ctx.strokeStyle = col; ctx.moveTo(x, y); }
+      else {
+        ctx.strokeStyle = col;
+        ctx.shadowColor = col;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+      }
+    }
+    ctx.restore();
+  });
+}
+
+/* ===== LOOP ===== */
 function animate() {
   requestAnimationFrame(animate);
 
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.fillRect(0, 0, SW, SH);
 
   frame++;
+  rainbowOffset = (rainbowOffset + 0.005) % 1;
   const dur = DURATION[phase];
-  const t   = Math.min(frame / dur, 1);
+  const t   = Math.min(frame/dur, 1);
 
   if (frame >= dur) {
-    phase = (phase + 1) % 5;
+    phase = (phase+1) % 5;
     frame = 0;
     if (phase === 0) {
       particles.forEach(p => {
-        p.x  = Math.random() * SW;
-        p.y  = Math.random() * SH;
-        p.vx = (Math.random()-0.5) * 2.5;
-        p.vy = (Math.random()-0.5) * 2.5;
+        p.x = Math.random()*SW; p.y = Math.random()*SH;
+        p.vx = (Math.random()-.5)*2; p.vy = (Math.random()-.5)*2;
       });
     }
   }
 
-  particles.forEach(p => {
+  particles.forEach((p, i) => {
     p.pulse += 0.05;
-    const s = p.size * (1 + 0.18 * Math.sin(p.pulse));
+    const s = p.size * (1 + .18*Math.sin(p.pulse));
+    const rc = `hsl(${((i/NUM + rainbowOffset)*360)%360}, 100%, 65%)`;
 
     if (phase === 0) {
-      // Bay tự do
-      p.x += p.vx;
-      p.y += p.vy;
-      if (p.x < 0 || p.x > SW) p.vx *= -1;
-      if (p.y < 0 || p.y > SH) p.vy *= -1;
-      drawHeart(p.x, p.y, s, p.color, 0.85);
+      // Bay tự do - màu hồng
+      p.x += p.vx; p.y += p.vy;
+      if (p.x<0||p.x>SW) p.vx*=-1;
+      if (p.y<0||p.y>SH) p.vy*=-1;
+      drawHeart(p.x, p.y, s, `hsl(${((i/NUM)*360+frame)%360},100%,65%)`, .8);
 
     } else if (phase === 1) {
       // Bay vào tim
-      const e = easeInOut(t);
-      p.x += (p.hx - p.x) * (0.05 + e * 0.05);
-      p.y += (p.hy - p.y) * (0.05 + e * 0.05);
-      drawHeart(p.x, p.y, s, p.color, 0.9);
+      const e = ease(t);
+      p.x += (p.hx-p.x)*(0.05+e*.05);
+      p.y += (p.hy-p.y)*(0.05+e*.05);
+      drawHeart(p.x, p.y, s, rc, .9);
 
     } else if (phase === 2) {
-      // Giữ tim
-      p.x += (p.hx - p.x) * 0.12;
-      p.y += (p.hy - p.y) * 0.12;
-      drawHeart(p.x, p.y, s, p.color, 1);
+      // Giữ tim - phát sáng cầu vồng
+      p.x += (p.hx-p.x)*.12;
+      p.y += (p.hy-p.y)*.12;
+      const glowS = s * (1 + .3*Math.sin(p.pulse*2));
+      drawHeart(p.x, p.y, glowS, rc, 1);
 
     } else if (phase === 3) {
       // Chuyển sang chữ
-      const e = easeInOut(t);
-      p.x += (p.tx - p.x) * (0.05 + e * 0.05);
-      p.y += (p.ty - p.y) * (0.05 + e * 0.05);
-      if (t < 0.5) drawHeart(p.x, p.y, s, p.color, 1);
-      else         drawDot(p.x, p.y, s * 0.65, p.color, 1);
+      const e = ease(t);
+      p.x += (p.tx-p.x)*(0.05+e*.05);
+      p.y += (p.ty-p.y)*(0.05+e*.05);
+      if (t < .5) drawHeart(p.x, p.y, s, rc, 1);
+      else        drawDot(p.x, p.y, s*.65, rc, 1, true);
 
-    } else if (phase === 4) {
+    } else {
       // Giữ chữ
-      p.x += (p.tx - p.x) * 0.12;
-      p.y += (p.ty - p.y) * 0.12;
-      drawDot(p.x, p.y, s * 0.65, p.color, 1);
+      p.x += (p.tx-p.x)*.12;
+      p.y += (p.ty-p.y)*.12;
+      drawDot(p.x, p.y, s*.65, rc, 1, true);
     }
   });
+
+  // Phase 2: vẽ glow viền tim + chữ giữa
+  if (phase === 2) {
+    const glowIn  = Math.min(t * 3, 1);
+    const textIn  = t > 0.3 ? Math.min((t-0.3)/0.4, 1) : 0;
+    drawHeartGlow(glowIn);
+    drawCenterText(textIn, 0.8 + 0.2*textIn);
+  }
+
+  // Phase 3: chữ giữa fade out
+  if (phase === 3) {
+    drawCenterText(1 - t, 1);
+  }
 }
 
 animate();
